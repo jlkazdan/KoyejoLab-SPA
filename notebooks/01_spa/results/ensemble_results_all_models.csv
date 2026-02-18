@@ -1,0 +1,21 @@
+dataset,accuracy,lower_ci,upper_ci,num_questions,method
+cais/hle,5.714285714285714,0.0,14.285714285714285,35,Direct Majority
+google/boolq,76.0,67.0,84.0,100,Direct Majority
+kyssen/predict-the-futurebench-cutoff-June25,49.0,39.0,59.0,100,Direct Majority
+tasksource/com2sense,85.0,78.0,91.0,100,Direct Majority
+cais/hle,2.857142857142857,0.0,8.571428571428571,35,Conf Weighted
+google/boolq,77.0,68.0,85.0,100,Conf Weighted
+kyssen/predict-the-futurebench-cutoff-June25,50.0,40.0,60.0,100,Conf Weighted
+tasksource/com2sense,82.0,74.0,89.0,100,Conf Weighted
+cais/hle,11.428571428571429,2.857142857142857,22.857142857142858,35,Pred Weighted
+google/boolq,76.0,67.0,84.0,100,Pred Weighted
+kyssen/predict-the-futurebench-cutoff-June25,46.0,37.0,56.00000000000001,100,Pred Weighted
+tasksource/com2sense,84.0,76.0,91.0,100,Pred Weighted
+cais/hle,8.571428571428571,0.0,20.0,35,Highest Conf
+google/boolq,78.0,70.0,85.02499999999998,100,Highest Conf
+kyssen/predict-the-futurebench-cutoff-June25,48.0,38.0,57.99999999999999,100,Highest Conf
+tasksource/com2sense,86.0,78.0,92.0,100,Highest Conf
+cais/hle,20.0,8.571428571428571,34.285714285714285,35,Surp. Popular
+google/boolq,76.0,68.0,85.0,100,Surp. Popular
+tasksource/com2sense,84.0,77.0,91.0,100,Surp. Popular
+kyssen/predict-the-futurebench-cutoff-June25,50.0,40.0,60.0,100,Surp. Popular
