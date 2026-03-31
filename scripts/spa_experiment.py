@@ -188,11 +188,47 @@ def parse_confidence_response(pred_text, answer_type, answer_options):
     """Parse confidence-weighted response."""
     answer_match = re.search(r'Answer:?\s*(yes|no|true|false)', pred_text, re.I)
     confidence_match = re.search(r'Confidence:?\s*(\d+)', pred_text, re.I)
-    
+
     answer = answer_match.group(1).lower() if answer_match else None
     confidence = int(confidence_match.group(1))/100 if confidence_match else 0.5
-    
+
     return answer, confidence
+
+
+def extract_cot_answer(response, answer_type):
+    """Extract final answer from a chain-of-thought response.
+
+    Looks first for an explicit 'Answer: X' marker on any line, then falls
+    back to scanning the last non-empty line for an unambiguous option word.
+    """
+    if answer_type == 'yes_no':
+        match = re.search(r'\bAnswer:\s*(YES|NO)\b', response, re.I)
+        if match:
+            return match.group(1).lower()
+        lines = [l.strip() for l in response.strip().split('\n') if l.strip()]
+        if lines:
+            last = lines[-1].lower()
+            has_yes = bool(re.search(r'\byes\b', last))
+            has_no = bool(re.search(r'\bno\b', last))
+            if has_yes and not has_no:
+                return 'yes'
+            if has_no and not has_yes:
+                return 'no'
+        return 'unclear'
+    else:  # true_false
+        match = re.search(r'\bAnswer:\s*(TRUE|FALSE)\b', response, re.I)
+        if match:
+            return match.group(1).lower()
+        lines = [l.strip() for l in response.strip().split('\n') if l.strip()]
+        if lines:
+            last = lines[-1].lower()
+            has_true = bool(re.search(r'\btrue\b', last))
+            has_false = bool(re.search(r'\bfalse\b', last))
+            if has_true and not has_false:
+                return 'true'
+            if has_false and not has_true:
+                return 'false'
+        return 'unclear'
 
 async def process_question(row, q_idx, config, executor, semaphore, answer_type, answer_options):
     """Process a single question with the configured number of samples."""
@@ -201,7 +237,87 @@ async def process_question(row, q_idx, config, executor, semaphore, answer_type,
         
         if config.verbose_logging:
             print(f"\n[Q{q_idx}] Processing: {q[:80]}...")
-        
+
+        # ------------------------------------------------------------------ #
+        # Chain-of-thought: dedicated code path (majority vote only, no pred) #
+        # ------------------------------------------------------------------ #
+        if config.experiment_type == 'chain_of_thought':
+            if config.dataset_name == 'tasksource/com2sense':
+                cot_prompt = (
+                    f"{q}\nDoes this scenario make sense? Think step by step. "
+                    f"Then on the last line write only: "
+                    f"\"Answer: TRUE\" (makes sense) or \"Answer: FALSE\" (doesn't make sense)"
+                )
+            elif config.dataset_name == 'kyssen/predict-the-futurebench-cutoff-June25':
+                cot_prompt = (
+                    f"{q}\nYou may not know the answer for certain, but make your best prediction. "
+                    f"Think step by step. "
+                    f"Then on the last line write only: \"Answer: YES\" or \"Answer: NO\""
+                )
+            elif answer_type == 'yes_no':
+                cot_prompt = (
+                    f"{q}\nThink step by step. "
+                    f"Then on the last line write only: \"Answer: YES\" or \"Answer: NO\""
+                )
+            else:
+                cot_prompt = (
+                    f"{q}\nThink step by step. "
+                    f"Then on the last line write only: \"Answer: TRUE\" or \"Answer: FALSE\""
+                )
+
+            if config.verbose_logging:
+                print(f"[Q{q_idx}] Starting {config.num_samples} CoT calls...")
+
+            prompts = [cot_prompt] * config.num_samples
+            results = await asyncio.gather(*[
+                call_llm(p, config.model_id, config, executor, semaphore) for p in prompts
+            ])
+
+            direct_responses = []
+            option1_count, option2_count = 0, 0
+
+            for i, (response, thinking) in enumerate(results):
+                extracted = extract_cot_answer(response, answer_type)
+                if extracted == answer_options[0]:
+                    option1_count += 1
+                elif extracted == answer_options[1]:
+                    option2_count += 1
+
+                direct_responses.append({
+                    'model': config.model_id,
+                    'question_idx': q_idx,
+                    'response_type': 'cot_answer',
+                    'response_idx': i,
+                    'question': q,
+                    'true_answer': true_ans,
+                    'thinking': thinking,
+                    'model_response': response,
+                    'extracted_answer': extracted
+                })
+
+            maj_ans = answer_options[0] if option1_count >= option2_count else answer_options[1]
+            maj_correct = (maj_ans == true_ans)
+
+            if config.verbose_logging:
+                print(f"[Q{q_idx}] ✓ CoT - Majority:{maj_ans} ({'✓' if maj_correct else '✗'})")
+
+            summary = {
+                'model': config.model_id,
+                'experiment_type': config.experiment_type,
+                'question_idx': q_idx,
+                'question': q,
+                'true_answer': true_ans,
+                f'{answer_options[0]}_count': option1_count,
+                f'{answer_options[1]}_count': option2_count,
+                'majority_answer': maj_ans,
+                'majority_correct': maj_correct,
+                'method_answer': maj_ans,
+                'method_correct': maj_correct,
+                'error': None
+            }
+
+            return summary, direct_responses
+
         # Special handling for com2sense - ask if scenario makes sense
         if config.dataset_name == 'tasksource/com2sense':
             direct_prompt = f"{q}\nDoes this scenario make sense? Answer with just TRUE (makes sense) or FALSE (doesn't make sense):"

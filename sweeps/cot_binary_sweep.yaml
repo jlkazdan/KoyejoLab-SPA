@@ -1,0 +1,57 @@
+program: scripts/spa_experiment.py
+project: spa-experiments
+entity: jkazdan
+method: grid
+
+metric:
+  name: majority_accuracy
+  goal: maximize
+
+parameters:
+  dataset_name:
+    values:
+      - 'google/boolq'
+      - 'tasksource/com2sense'
+      - 'kyssen/predict-the-futurebench-cutoff-June25'
+
+  model_id:
+    values:
+      - 'openai.gpt-oss-20b-1:0'
+      - 'qwen.qwen3-32b-v1:0'
+      - 'qwen.qwen3-235b-a22b-2507-v1:0'
+
+  experiment_type:
+    values:
+      - 'chain_of_thought'
+
+  num_samples:
+    values: [25]
+
+  max_questions:
+    values: [100]
+
+  max_concurrent_requests:
+    value: 20
+
+  max_retries:
+    value: 5
+
+  thread_pool_workers:
+    value: 5
+
+  backoff_base:
+    value: 2
+
+  backoff_jitter_max:
+    value: 1.0
+
+  # T=1.0 only: CoT needs output diversity, and the paper's main analysis uses T=1.0
+  temperature:
+    values: [1.0]
+
+  # CoT responses are longer; increase from the default 1000
+  max_tokens:
+    value: 2000
+
+  verbose_logging:
+    value: false
